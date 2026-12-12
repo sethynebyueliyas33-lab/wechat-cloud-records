@@ -1,0 +1,27 @@
+# credentials & session state — never commit
+*.env
+.env*
+cookies*.json
+*cookies*
+auth.json
+*token*
+*.pem
+*.key
+id_rsa*
+# QR codes & screenshots with account info
+*qr*.png
+wx-*-qr*.png
+shots/
+screenshots/
+# logs & runtime state
+*.log
+state.json
+alerts.jsonl
+voice-out/
+articles/
+# backups of profiles
+kk-backup*/
+*-backup-*/
+# OS / editor
+.DS_Store
+__pycache__/
