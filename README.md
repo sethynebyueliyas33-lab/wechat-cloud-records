@@ -4,7 +4,7 @@
 
 把一个微信小号（下称 KK）完整接入云端 AI Agent：大号给 KK 发消息，云端直接收到、理解、回复；KK 在群里被 @ 能接话、引用回复、发表情包和语音条；整条链 24 小时动态维护，掉线自愈，修不好才报人。不依赖家里安卓机常开，不靠截图转指令。
 
-本仓库记录 2026-12-04 至 2026-12-18 的完整构建过程。协作模式贯穿全程：**人提出想法和要求，AI 设计并构建技术，实测验证，错误日志与修复一并留档。** 每个组件按同一条链记录：需求 → 技术设计 → 实现 → 错误日志与修复 → 实测验证。没验到的如实标注「未记录 / 待复验」，不预支结论。
+本仓库记录 2026-12-04 至 2026-12-19 的完整构建过程。协作模式贯穿全程：**人提出想法和要求，AI 设计并构建技术，实测验证，错误日志与修复一并留档。** 每个组件按同一条链记录：需求 → 技术设计 → 实现 → 错误日志与修复 → 实测验证。没验到的如实标注「未记录 / 待复验」，不预支结论。
 
 ## 快速结论
 
@@ -20,13 +20,14 @@
 wechat-cloud-records/
 ├── README.md                        # 本文档：架构、分区导航、快速结论
 ├── docs/
-│   ├── timeline.md                  # 全时间线（2026-12-04 → 12-18）
+│   ├── timeline.md                  # 全时间线（2026-12-04 → 12-19）
 │   ├── wx-bot-ilink.md              # 选型 + wx-bot/iLink 桥 + 双通道
 │   ├── agent-wechat-sydney.md       # 悉尼机 Docker 部署全过程
 │   ├── agent-wechat-native.md       # native 2.4.1 → 4.6.0 升级与功能实测
 │   ├── kk-operations.md             # KK 运营：语料、引用、语音线、单通道
 │   ├── guard-and-recovery.md        # 保活守护与掉线自愈
-│   └── troubleshooting.md           # 错误 / 根因 / 修复成对表
+│   ├── troubleshooting.md           # 错误 / 根因 / 修复成对表
+│   └── channels-and-features-20261219.md  # 视频号线 + 官方功能修复（12-18/19）
 └── manuals/
     └── deploy-from-scratch.md       # 从零复刻：命令级细节步骤
 ```
@@ -68,7 +69,7 @@ flowchart LR
 
 | 主题 | 文档 | 一句话 |
 |---|---|---|
-| 全时间线 | [docs/timeline.md](docs/timeline.md) | 12-04 选型装桥 → 12-11 云端登录 → 12-18 模型竞速与智能分配 |
+| 全时间线 | [docs/timeline.md](docs/timeline.md) | 12-04 选型装桥 → 12-11 云端登录 → 12-12 单通道与语音 |
 | 选型与 iLink 桥 | [docs/wx-bot-ilink.md](docs/wx-bot-ilink.md) | 为什么官方桥收不到好友私聊；三轮项目调研全表 |
 | 悉尼部署 | [docs/agent-wechat-sydney.md](docs/agent-wechat-sydney.md) | Docker 容器版、扫码、崩溃根因、扩盘、swap、401 |
 | native 升级 | [docs/agent-wechat-native.md](docs/agent-wechat-native.md) | 2.4.1 → 4.6.0、台湾出口、独有指纹、功能实测矩阵 |
