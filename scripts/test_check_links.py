@@ -80,6 +80,10 @@ class BrokenLinksTest(unittest.TestCase):
         self.assertEqual(len(broken), 1)
         self.assertIn("no such heading", broken[0])
 
+    def test_footnote_definition_not_a_link(self):
+        md = "claim[^1]\n\n[^1]: see the guard notes for details\n"
+        self.assertEqual(self.run_repo({"README.md": md}), [])
+
     def test_absolute_path_flagged(self):
         broken = self.run_repo({"README.md": "[a](/etc/hosts)"})
         self.assertEqual(len(broken), 1)

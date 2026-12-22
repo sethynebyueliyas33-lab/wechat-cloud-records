@@ -20,7 +20,10 @@ from urllib.parse import unquote, urlsplit
 
 LINK_RE = re.compile(r"!?\[[^\]]*\]\(\s*(<[^>]+>|[^\s)]+)(?:\s+\"[^\"]*\")?\s*\)")
 # reference-style link definitions: [label]: target "optional title"
-REF_RE = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*(<[^>]+>|\S+)", re.M)
+# Footnote definitions ([^1]: text...) are not links: their first word
+# is prose, so exclude labels starting with '^' or every footnote
+# would be flagged as a broken relative link.
+REF_RE = re.compile(r"^\s{0,3}\[(?!\^)[^\]]+\]:\s*(<[^>]+>|\S+)", re.M)
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
 INLINE_CODE_RE = re.compile(r"`[^`]*`")
 SKIP_SCHEMES = {"http", "https", "mailto", "ftp", "data", "tel"}
