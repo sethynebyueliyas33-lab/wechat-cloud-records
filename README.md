@@ -27,7 +27,9 @@ wechat-cloud-records/
 │   ├── kk-operations.md             # KK 运营：语料、引用、语音线、单通道
 │   ├── guard-and-recovery.md        # 保活守护与掉线自愈
 │   ├── troubleshooting.md           # 错误 / 根因 / 修复成对表
-│   └── channels-and-features-20261219.md  # 视频号线 + 官方功能修复（12-18/19）
+│   ├── channels-and-features-20261219.md  # 视频号线 + 官方功能修复（12-18/19）
+├── scripts/
+│   └── check_links.py               # 相对链接断链检查（CI 同跑）
 └── manuals/
     └── deploy-from-scratch.md       # 从零复刻：命令级细节步骤
 ```
@@ -76,7 +78,16 @@ flowchart LR
 | KK 运营 | [docs/kk-operations.md](docs/kk-operations.md) | 语料形状、引用硬闸、群规矩、Fish 语音线 |
 | 守护与自愈 | [docs/guard-and-recovery.md](docs/guard-and-recovery.md) | weilin-guard 探活矩阵、掉线分型、排队重发 |
 | 故障全记录 | [docs/troubleshooting.md](docs/troubleshooting.md) | 每个错误：现象 / 根因 / 修复 / 验证 |
+| 视频号与官方功能 | [docs/channels-and-features-20261219.md](docs/channels-and-features-20261219.md) | 视频号线接管 + 官方功能修复（12-18/19） |
 | 从零复刻 | [manuals/deploy-from-scratch.md](manuals/deploy-from-scratch.md) | 命令级步骤，含预期输出与坑位 |
+
+## 文档自查
+
+相对链接断链检查（离线，只查仓内文件存在性，CI 同跑）：
+
+```bash
+python3 scripts/check_links.py
+```
 
 ## 安全说明
 
