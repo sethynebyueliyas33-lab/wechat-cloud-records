@@ -29,10 +29,16 @@ class BrokenLinksTest(unittest.TestCase):
         self.assertEqual(len(broken), 1)
         self.assertIn("docs/missing.md", broken[0])
 
-    def test_external_and_anchor_skipped(self):
+    def test_external_skipped_anchor_checked(self):
         self.assertEqual(
-            self.run_repo({"README.md": "[a](https://example.com) [b](#top)"}), []
+            self.run_repo(
+                {"README.md": "# Top\n\n[a](https://example.com) [b](#top)"}
+            ),
+            [],
         )
+        broken = self.run_repo({"README.md": "# Top\n\n[b](#missing)"})
+        self.assertEqual(len(broken), 1)
+        self.assertIn("no such heading", broken[0])
 
     def test_link_in_fenced_code_ignored(self):
         md = "```\n[example](no/such/file.md)\n```\n"
@@ -62,6 +68,17 @@ class BrokenLinksTest(unittest.TestCase):
             broken = broken_links(root)
         self.assertEqual(len(broken), 1)
         self.assertIn("escapes repo", broken[0])
+
+    def test_cross_file_anchor_checked(self):
+        files = {
+            "README.md": "[a](docs/a.md#故障-恢复) [b](docs/a.md#dup-1)",
+            "docs/a.md": "# 故障 恢复\n\n## Dup\n\n## Dup\n",
+        }
+        self.assertEqual(self.run_repo(files), [])
+        files["README.md"] = "[a](docs/a.md#renamed-away)"
+        broken = self.run_repo(files)
+        self.assertEqual(len(broken), 1)
+        self.assertIn("no such heading", broken[0])
 
     def test_absolute_path_flagged(self):
         broken = self.run_repo({"README.md": "[a](/etc/hosts)"})
