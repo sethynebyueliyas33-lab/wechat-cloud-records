@@ -51,6 +51,18 @@ class BrokenLinksTest(unittest.TestCase):
             [],
         )
 
+    def test_link_escaping_repo_flagged(self):
+        # ../outside.md exists on disk next to the repo but is broken on
+        # GitHub; it must be flagged, not passed on the local file.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            root.mkdir()
+            (Path(tmp) / "outside.md").write_text("# outside", encoding="utf-8")
+            (root / "README.md").write_text("[a](../outside.md)", encoding="utf-8")
+            broken = broken_links(root)
+        self.assertEqual(len(broken), 1)
+        self.assertIn("escapes repo", broken[0])
+
     def test_absolute_path_flagged(self):
         broken = self.run_repo({"README.md": "[a](/etc/hosts)"})
         self.assertEqual(len(broken), 1)

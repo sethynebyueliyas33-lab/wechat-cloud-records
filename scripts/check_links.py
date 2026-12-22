@@ -59,6 +59,11 @@ def broken_links(root: Path) -> list[str]:
                 broken.append(f"{md.relative_to(root)}: -> {target} (absolute path)")
                 continue
             resolved = (md.parent / path_part).resolve()
+            if not resolved.is_relative_to(root.resolve()):
+                # ../.. past the repo root may exist on this disk but is
+                # broken on GitHub; flag instead of passing on local files.
+                broken.append(f"{md.relative_to(root)}: -> {target} (escapes repo)")
+                continue
             if not resolved.exists():
                 broken.append(f"{md.relative_to(root)}: -> {target}")
     return broken
