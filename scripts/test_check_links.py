@@ -84,6 +84,18 @@ class BrokenLinksTest(unittest.TestCase):
         md = "claim[^1]\n\n[^1]: see the guard notes for details\n"
         self.assertEqual(self.run_repo({"README.md": md}), [])
 
+    def test_protocol_relative_and_heading_forms(self):
+        # //host is an external URL; setext and closed-ATX headings
+        # get GitHub anchors like plain ATX headings do.
+        md = (
+            "[a](//example.com/x) [b](#setext-title) [c](#closed-title)\n\n"
+            "Setext Title\n============\n\n## Closed Title ##\n"
+        )
+        self.assertEqual(self.run_repo({"README.md": md}), [])
+        # A table header over a --- separator is not a heading.
+        md = "[a](#a--b)\n\n| A | B |\n|---|---|\n| 1 | 2 |\n"
+        self.assertEqual(len(self.run_repo({"README.md": md})), 1)
+
     def test_absolute_path_flagged(self):
         broken = self.run_repo({"README.md": "[a](/etc/hosts)"})
         self.assertEqual(len(broken), 1)

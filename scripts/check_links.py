@@ -55,11 +55,31 @@ def anchors_for(md: Path, cache: dict[Path, set[str]]) -> set[str]:
         text = strip_code(md.read_text(encoding="utf-8", errors="replace"))
         seen: dict[str, int] = {}
         out: set[str] = set()
-        for heading in re.findall(r"^#{1,6}\s+(.*)$", text, re.M):
+
+        def add(heading: str) -> None:
+            # ATX closing sequence ("## Title ##") is not part of the
+            # heading text GitHub slugs.
+            heading = re.sub(r"\s+#+\s*$", "", heading)
             base = _slug(heading)
             n = seen.get(base, 0)
             seen[base] = n + 1
             out.add(base if n == 0 else f"{base}-{n}")
+
+        lines = text.splitlines()
+        for i, line in enumerate(lines):
+            m = re.match(r"#{1,6}\s+(.*)$", line)
+            if m:
+                add(m.group(1))
+            elif (
+                i + 1 < len(lines)
+                and re.fullmatch(r"\s*(=+|-+)\s*", lines[i + 1])
+                and line.strip()
+                and "|" not in line  # table header row, not a heading
+                and not line.lstrip().startswith(("#", "-", "*", ">"))
+            ):
+                # Setext heading: text underlined with === or ---.
+                # Without this, links to such headings false-flag.
+                add(line.strip())
         cache[md] = out
     return cache[md]
 
@@ -76,6 +96,9 @@ def broken_links(root: Path) -> list[str]:
             if not target:
                 continue
             if urlsplit(target).scheme in SKIP_SCHEMES:
+                continue
+            if target.startswith("//"):
+                # Protocol-relative external URL, not a repo path.
                 continue
             fragment = unquote(urlsplit(target).fragment)
             path_part = unquote(urlsplit(target).path)
