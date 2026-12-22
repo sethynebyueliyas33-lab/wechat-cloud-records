@@ -8,5 +8,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: link checker unit tests
+        run: python3 -m unittest discover -s scripts -v
       - name: relative Markdown links resolve
         run: python3 scripts/check_links.py

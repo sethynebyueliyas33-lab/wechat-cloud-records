@@ -16,7 +16,25 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 LINK_RE = re.compile(r"!?\[[^\]]*\]\(\s*(<[^>]+>|[^\s)]+)(?:\s+\"[^\"]*\")?\s*\)")
+# reference-style link definitions: [label]: target "optional title"
+REF_RE = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*(<[^>]+>|\S+)", re.M)
+FENCE_RE = re.compile(r"^\s*(```|~~~)")
+INLINE_CODE_RE = re.compile(r"`[^`]*`")
 SKIP_SCHEMES = {"http", "https", "mailto", "ftp", "data", "tel"}
+
+
+def strip_code(text: str) -> str:
+    """Drop fenced blocks and inline code spans: example links in code
+    samples are documentation, not links that must resolve."""
+    kept: list[str] = []
+    in_fence = False
+    for line in text.splitlines():
+        if FENCE_RE.match(line):
+            in_fence = not in_fence
+            continue
+        if not in_fence:
+            kept.append(INLINE_CODE_RE.sub("", line))
+    return "\n".join(kept)
 
 
 def broken_links(root: Path) -> list[str]:
@@ -24,8 +42,8 @@ def broken_links(root: Path) -> list[str]:
     for md in sorted(root.rglob("*.md")):
         if ".git" in md.parts:
             continue
-        text = md.read_text(encoding="utf-8", errors="replace")
-        for raw in LINK_RE.findall(text):
+        text = strip_code(md.read_text(encoding="utf-8", errors="replace"))
+        for raw in LINK_RE.findall(text) + REF_RE.findall(text):
             target = raw[1:-1] if raw.startswith("<") else raw
             if not target or target.startswith("#"):
                 continue
@@ -33,6 +51,12 @@ def broken_links(root: Path) -> list[str]:
                 continue
             path_part = unquote(urlsplit(target).path)
             if not path_part:
+                continue
+            if path_part.startswith("/"):
+                # site-absolute path: not a repo-relative link, and on
+                # GitHub it would leave the repo; flag instead of
+                # resolving against the local filesystem root.
+                broken.append(f"{md.relative_to(root)}: -> {target} (absolute path)")
                 continue
             resolved = (md.parent / path_part).resolve()
             if not resolved.exists():

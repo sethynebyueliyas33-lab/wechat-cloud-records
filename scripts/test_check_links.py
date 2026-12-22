@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""Unit tests for check_links.broken_links. Run: python3 -m unittest discover -s scripts"""
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_links import broken_links  # noqa: E402
+
+
+class BrokenLinksTest(unittest.TestCase):
+    def run_repo(self, files: dict[str, str]) -> list[str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name, content in files.items():
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(content, encoding="utf-8")
+            return broken_links(root)
+
+    def test_valid_relative_link(self):
+        self.assertEqual(
+            self.run_repo({"README.md": "[a](docs/a.md)", "docs/a.md": "# a"}), []
+        )
+
+    def test_broken_relative_link(self):
+        broken = self.run_repo({"README.md": "[a](docs/missing.md)"})
+        self.assertEqual(len(broken), 1)
+        self.assertIn("docs/missing.md", broken[0])
+
+    def test_external_and_anchor_skipped(self):
+        self.assertEqual(
+            self.run_repo({"README.md": "[a](https://example.com) [b](#top)"}), []
+        )
+
+    def test_link_in_fenced_code_ignored(self):
+        md = "```\n[example](no/such/file.md)\n```\n"
+        self.assertEqual(self.run_repo({"README.md": md}), [])
+
+    def test_link_in_inline_code_ignored(self):
+        self.assertEqual(self.run_repo({"README.md": "`[x](missing.md)`"}), [])
+
+    def test_reference_definition_checked(self):
+        broken = self.run_repo({"README.md": "[a][r]\n\n[r]: docs/missing.md\n"})
+        self.assertEqual(len(broken), 1)
+        self.assertEqual(
+            self.run_repo(
+                {"README.md": "[a][r]\n\n[r]: docs/a.md\n", "docs/a.md": "# a"}
+            ),
+            [],
+        )
+
+    def test_absolute_path_flagged(self):
+        broken = self.run_repo({"README.md": "[a](/etc/hosts)"})
+        self.assertEqual(len(broken), 1)
+        self.assertIn("absolute path", broken[0])
+
+
+if __name__ == "__main__":
+    unittest.main()
