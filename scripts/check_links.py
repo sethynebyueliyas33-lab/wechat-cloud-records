@@ -13,6 +13,7 @@ Exit 0 = all relative links resolve, 1 = broken links listed on stdout.
 """
 from __future__ import annotations
 
+import html
 import re
 import sys
 from pathlib import Path
@@ -40,9 +41,11 @@ REF_USE_RE = re.compile(r"!?\[([^\]]+)\]\[([^\]]*)\]")
 # Raw HTML in Markdown renders on GitHub too: <a href>/<img src> pointing
 # at a renamed file 404s exactly like a Markdown link, but LINK_RE never
 # sees it, so it passed silently. Quoted and unquoted attribute values.
+# <video poster> is fetched the same way, and embed/track/input carry
+# src; all were invisible to the original tag/attribute list.
 HTML_ATTR_RE = re.compile(
-    r"<(?:a|img|link|script|source|video|audio|iframe)\b[^>]*?"
-    r"\b(?:href|src)\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))",
+    r"<(?:a|img|link|script|source|video|audio|iframe|embed|track|input)\b[^>]*?"
+    r"\b(?:href|src|poster)\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))",
     re.I,
 )
 # <img>/<source> srcset candidates are fetched exactly like src, but
@@ -175,11 +178,13 @@ def broken_links(root: Path) -> list[str]:
                     f"{md.relative_to(root)}: -> [{label}] (undefined reference)"
                 )
         html_targets = [
-            next((g for g in groups if g), "")
+            html.unescape(next((g for g in groups if g), ""))
             for groups in HTML_ATTR_RE.findall(text)
         ]
         for groups in SRCSET_RE.findall(text):
-            html_targets += srcset_urls(next((g for g in groups if g), ""))
+            html_targets += srcset_urls(
+                html.unescape(next((g for g in groups if g), ""))
+            )
         for raw in LINK_RE.findall(text) + [t for _, t in defs] + html_targets:
             target = raw[1:-1] if raw.startswith("<") else raw
             if not target:

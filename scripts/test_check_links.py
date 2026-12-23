@@ -164,6 +164,21 @@ class BrokenLinksTest(unittest.TestCase):
         )
         self.assertEqual(self.run_repo({"README.md": md, "img/ok.png": "x"}), [])
 
+    def test_html_poster_and_entities_checked(self):
+        # <video poster> is fetched like src; embed/track carry src.
+        # None were in the tag/attribute list, so a renamed poster
+        # 404-ed while CI stayed green.
+        md = (
+            '<video poster="img/gone.jpg"></video> '
+            '<embed src="docs/gone.html"> <track src="cap/gone.vtt">\n'
+        )
+        self.assertEqual(len(self.run_repo({"README.md": md})), 3)
+        # Attribute values are entity-decoded by the browser:
+        # href="a&amp;b.md" points at file a&b.md, not a&amp;b.md.
+        md = '<a href="docs/a&amp;b.md">x</a> <video poster="img/ok.jpg"></video>\n'
+        files = {"README.md": md, "docs/a&b.md": "# ab", "img/ok.jpg": "x"}
+        self.assertEqual(self.run_repo(files), [])
+
 
 if __name__ == "__main__":
     unittest.main()
