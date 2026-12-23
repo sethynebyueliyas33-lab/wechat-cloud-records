@@ -149,6 +149,21 @@ class BrokenLinksTest(unittest.TestCase):
         files = {"README.md": md, "docs/a.md": "# a"}
         self.assertEqual(self.run_repo(files), [])
 
+    def test_html_srcset_checked(self):
+        # srcset candidates are fetched like src: a renamed
+        # responsive image must flag even when src itself is fine.
+        md = '<img src="img/ok.png" srcset="img/ok.png 1x, img/gone@2x.png 2x">\n'
+        broken = self.run_repo({"README.md": md, "img/ok.png": "x"})
+        self.assertEqual(len(broken), 1)
+        self.assertIn("gone@2x.png", broken[0])
+        # Valid candidates, external URLs and data: URIs (whose comma
+        # is part of the URL, not a candidate separator) pass.
+        md = (
+            '<source srcset="img/ok.png 480w, https://example.com/x.png 800w">\n'
+            '<img srcset="data:image/png;base64,iVBORw0KGgo= 1x, img/ok.png 2x">\n'
+        )
+        self.assertEqual(self.run_repo({"README.md": md, "img/ok.png": "x"}), [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -45,6 +45,43 @@ HTML_ATTR_RE = re.compile(
     r"\b(?:href|src)\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))",
     re.I,
 )
+# <img>/<source> srcset candidates are fetched exactly like src, but
+# the href/src pattern above never sees them: a renamed responsive
+# image 404s in the browser while CI stays green.
+SRCSET_RE = re.compile(
+    r"<(?:img|source)\b[^>]*?\bsrcset\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))",
+    re.I,
+)
+
+
+def srcset_urls(value: str) -> list[str]:
+    """Candidate URLs from a srcset attribute value.
+
+    Follows the HTML parsing shape: a URL runs to whitespace (so a
+    data: URI keeps its comma), a trailing comma means no
+    descriptors, otherwise descriptors run to the next comma.
+    Splitting naively on commas would shred data: URIs into bogus
+    relative paths and false-flag them.
+    """
+    urls: list[str] = []
+    i, n = 0, len(value)
+    while i < n:
+        while i < n and value[i] in " \t\n\r\f,":
+            i += 1
+        if i >= n:
+            break
+        start = i
+        while i < n and value[i] not in " \t\n\r\f":
+            i += 1
+        url = value[start:i]
+        if url.endswith(","):
+            url = url.rstrip(",")
+        else:
+            while i < n and value[i] != ",":
+                i += 1
+        if url:
+            urls.append(url)
+    return urls
 FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 # Code span: a run of N backticks closes only with a run of exactly N,
 # so ``code with ` inside`` is one span, not two empty ones leaking
@@ -141,6 +178,8 @@ def broken_links(root: Path) -> list[str]:
             next((g for g in groups if g), "")
             for groups in HTML_ATTR_RE.findall(text)
         ]
+        for groups in SRCSET_RE.findall(text):
+            html_targets += srcset_urls(next((g for g in groups if g), ""))
         for raw in LINK_RE.findall(text) + [t for _, t in defs] + html_targets:
             target = raw[1:-1] if raw.startswith("<") else raw
             if not target:
