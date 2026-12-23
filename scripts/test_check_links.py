@@ -179,6 +179,17 @@ class BrokenLinksTest(unittest.TestCase):
         files = {"README.md": md, "docs/a&b.md": "# ab", "img/ok.jpg": "x"}
         self.assertEqual(self.run_repo(files), [])
 
+    def test_second_attribute_on_same_tag_checked(self):
+        # One regex match per tag stopped at the first attribute:
+        # <video src="ok" poster="gone"> passed with a broken poster.
+        md = '<video src="v/ok.mp4" poster="img/gone.jpg"></video>\n'
+        broken = self.run_repo({"README.md": md, "v/ok.mp4": "x"})
+        self.assertEqual(len(broken), 1)
+        self.assertIn("gone.jpg", broken[0])
+        md = '<video poster="img/ok.jpg" src="v/ok.mp4"></video>\n'
+        files = {"README.md": md, "v/ok.mp4": "x", "img/ok.jpg": "x"}
+        self.assertEqual(self.run_repo(files), [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -43,8 +43,11 @@ REF_USE_RE = re.compile(r"!?\[([^\]]+)\]\[([^\]]*)\]")
 # sees it, so it passed silently. Quoted and unquoted attribute values.
 # <video poster> is fetched the same way, and embed/track/input carry
 # src; all were invisible to the original tag/attribute list.
+HTML_TAG_RE = re.compile(
+    r"<(?:a|img|link|script|source|video|audio|iframe|embed|track|input)\b[^>]*>",
+    re.I,
+)
 HTML_ATTR_RE = re.compile(
-    r"<(?:a|img|link|script|source|video|audio|iframe|embed|track|input)\b[^>]*?"
     r"\b(?:href|src|poster)\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))",
     re.I,
 )
@@ -177,9 +180,13 @@ def broken_links(root: Path) -> list[str]:
                 broken.append(
                     f"{md.relative_to(root)}: -> [{label}] (undefined reference)"
                 )
+        # Scan every attribute of every tag: a single regex match per
+        # tag stops at the first href/src/poster, so <video src="ok"
+        # poster="renamed.jpg"> passed with a broken poster.
         html_targets = [
             html.unescape(next((g for g in groups if g), ""))
-            for groups in HTML_ATTR_RE.findall(text)
+            for tag in HTML_TAG_RE.findall(text)
+            for groups in HTML_ATTR_RE.findall(tag)
         ]
         for groups in SRCSET_RE.findall(text):
             html_targets += srcset_urls(
