@@ -18,14 +18,24 @@ import sys
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-LINK_RE = re.compile(r"!?\[[^\]]*\]\(\s*(<[^>]+>|[^\s)]+)(?:\s+\"[^\"]*\")?\s*\)")
+# Bare targets may contain one level of balanced parens (file(1).md);
+# titles may be "double", 'single' or (paren) quoted. Without those,
+# a broken link with a single-quoted title matched nothing and passed,
+# and a valid paren filename was truncated at the first ')'.
+LINK_RE = re.compile(
+    r"!?\[[^\]]*\]\(\s*(<[^>]+>|[^\s()]+(?:\([^\s()]*\)[^\s()]*)*)"
+    r"(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\s*\)"
+)
 # reference-style link definitions: [label]: target "optional title"
 # Footnote definitions ([^1]: text...) are not links: their first word
 # is prose, so exclude labels starting with '^' or every footnote
 # would be flagged as a broken relative link.
 REF_RE = re.compile(r"^\s{0,3}\[(?!\^)[^\]]+\]:\s*(<[^>]+>|\S+)", re.M)
-FENCE_RE = re.compile(r"^\s*(```|~~~)")
-INLINE_CODE_RE = re.compile(r"`[^`]*`")
+FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+# Code span: a run of N backticks closes only with a run of exactly N,
+# so ``code with ` inside`` is one span, not two empty ones leaking
+# the example link between them into the check.
+INLINE_CODE_RE = re.compile(r"(`+)(?:(?!\1).)*?\1(?!`)")
 SKIP_SCHEMES = {"http", "https", "mailto", "ftp", "data", "tel"}
 
 
@@ -33,12 +43,25 @@ def strip_code(text: str) -> str:
     """Drop fenced blocks and inline code spans: example links in code
     samples are documentation, not links that must resolve."""
     kept: list[str] = []
-    in_fence = False
+    fence: tuple[str, int] | None = None  # (char, opening run length)
     for line in text.splitlines():
-        if FENCE_RE.match(line):
-            in_fence = not in_fence
+        m = FENCE_RE.match(line)
+        if fence is None:
+            if m and not (m.group(1).startswith("`") and "`" in m.group(2)):
+                fence = (m.group(1)[0], len(m.group(1)))
+                continue
+        elif (
+            m
+            and m.group(1)[0] == fence[0]
+            and len(m.group(1)) >= fence[1]
+            and not m.group(2).strip()
+        ):
+            # A ```` fence showing a ``` example inside stays open
+            # until its own length closes it; toggling on any fence
+            # line leaked the inner example into the check.
+            fence = None
             continue
-        if not in_fence:
+        if fence is None:
             kept.append(INLINE_CODE_RE.sub("", line))
     return "\n".join(kept)
 

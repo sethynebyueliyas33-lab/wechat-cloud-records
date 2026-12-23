@@ -96,6 +96,22 @@ class BrokenLinksTest(unittest.TestCase):
         md = "[a](#a--b)\n\n| A | B |\n|---|---|\n| 1 | 2 |\n"
         self.assertEqual(len(self.run_repo({"README.md": md})), 1)
 
+    def test_code_span_and_fence_lengths(self):
+        # Double-backtick span and a ```` fence wrapping a ``` example:
+        # the example links are documentation, not broken links.
+        md = "``[x](missing.md)``\n"
+        self.assertEqual(self.run_repo({"README.md": md}), [])
+        md = "````markdown\n```\n[x](missing.md)\n```\n````\n"
+        self.assertEqual(self.run_repo({"README.md": md}), [])
+
+    def test_title_forms_and_paren_filename(self):
+        # Single-quoted / paren titles must not make a broken link
+        # invisible; a balanced-paren filename must not truncate.
+        for md in ("[x](missing.md 'title')", "[x](missing.md (title))"):
+            self.assertEqual(len(self.run_repo({"README.md": md})), 1, md)
+        files = {"README.md": "[x](docs/a(1).md)", "docs/a(1).md": "# a"}
+        self.assertEqual(self.run_repo(files), [])
+
     def test_absolute_path_flagged(self):
         broken = self.run_repo({"README.md": "[a](/etc/hosts)"})
         self.assertEqual(len(broken), 1)

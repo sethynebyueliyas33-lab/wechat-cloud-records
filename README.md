@@ -30,7 +30,7 @@ wechat-cloud-records/
 │   ├── channels-and-features-20261219.md  # 视频号线 + 官方功能修复（12-18/19）
 ├── scripts/
 │   ├── check_links.py               # 相对链接断链检查（CI 同跑）
-│   └── test_check_links.py          # 断链检查单测（11 例，CI 同跑）
+│   └── test_check_links.py          # 断链检查单测（13 例，CI 同跑）
 └── manuals/
     └── deploy-from-scratch.md       # 从零复刻：命令级细节步骤
 ```
