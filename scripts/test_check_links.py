@@ -133,6 +133,22 @@ class BrokenLinksTest(unittest.TestCase):
         md = "claim[^1]\n\n[^1]: note text\n"
         self.assertEqual(self.run_repo({"README.md": md}), [])
 
+    def test_html_href_src_checked(self):
+        # Raw HTML renders on GitHub: a renamed target behind
+        # <a href>/<img src> must flag like a Markdown link would.
+        md = '<a href="docs/missing.md">x</a> <img src=\'img/gone.png\'>\n'
+        broken = self.run_repo({"README.md": md})
+        self.assertEqual(len(broken), 2)
+        # Valid relative, external, in-page anchor and unquoted values
+        # pass; HTML inside a fence is an example, not a link.
+        md = (
+            '# Top\n\n<a href="docs/a.md">x</a> <img src=docs/a.md> '
+            '<a href="https://example.com">y</a> <a href="#top">z</a>\n\n'
+            '```\n<a href="docs/missing.md">example</a>\n```\n'
+        )
+        files = {"README.md": md, "docs/a.md": "# a"}
+        self.assertEqual(self.run_repo(files), [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -37,6 +37,14 @@ REF_RE = re.compile(r"^\s{0,3}\[(?!\^)([^\]]+)\]:\s*(<[^>]+>|\S+)", re.M)
 # so it passed silently. Shortcut references ([label] alone) are not
 # checked: bracketed prose and checkboxes would false-flag.
 REF_USE_RE = re.compile(r"!?\[([^\]]+)\]\[([^\]]*)\]")
+# Raw HTML in Markdown renders on GitHub too: <a href>/<img src> pointing
+# at a renamed file 404s exactly like a Markdown link, but LINK_RE never
+# sees it, so it passed silently. Quoted and unquoted attribute values.
+HTML_ATTR_RE = re.compile(
+    r"<(?:a|img|link|script|source|video|audio|iframe)\b[^>]*?"
+    r"\b(?:href|src)\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))",
+    re.I,
+)
 FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 # Code span: a run of N backticks closes only with a run of exactly N,
 # so ``code with ` inside`` is one span, not two empty ones leaking
@@ -129,7 +137,11 @@ def broken_links(root: Path) -> list[str]:
                 broken.append(
                     f"{md.relative_to(root)}: -> [{label}] (undefined reference)"
                 )
-        for raw in LINK_RE.findall(text) + [target for _, target in defs]:
+        html_targets = [
+            next((g for g in groups if g), "")
+            for groups in HTML_ATTR_RE.findall(text)
+        ]
+        for raw in LINK_RE.findall(text) + [t for _, t in defs] + html_targets:
             target = raw[1:-1] if raw.startswith("<") else raw
             if not target:
                 continue
