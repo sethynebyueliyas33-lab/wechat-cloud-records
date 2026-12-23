@@ -30,7 +30,13 @@ LINK_RE = re.compile(
 # Footnote definitions ([^1]: text...) are not links: their first word
 # is prose, so exclude labels starting with '^' or every footnote
 # would be flagged as a broken relative link.
-REF_RE = re.compile(r"^\s{0,3}\[(?!\^)[^\]]+\]:\s*(<[^>]+>|\S+)", re.M)
+REF_RE = re.compile(r"^\s{0,3}\[(?!\^)([^\]]+)\]:\s*(<[^>]+>|\S+)", re.M)
+# Full/collapsed reference usages: [text][label] and [label][].
+# A usage whose label has no definition renders as literal bracket
+# text on GitHub, yet no target exists for the checks below to flag,
+# so it passed silently. Shortcut references ([label] alone) are not
+# checked: bracketed prose and checkboxes would false-flag.
+REF_USE_RE = re.compile(r"!?\[([^\]]+)\]\[([^\]]*)\]")
 FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 # Code span: a run of N backticks closes only with a run of exactly N,
 # so ``code with ` inside`` is one span, not two empty ones leaking
@@ -114,7 +120,16 @@ def broken_links(root: Path) -> list[str]:
         if ".git" in md.parts:
             continue
         text = strip_code(md.read_text(encoding="utf-8", errors="replace"))
-        for raw in LINK_RE.findall(text) + REF_RE.findall(text):
+        defs = REF_RE.findall(text)
+        # Markdown labels match case-insensitively, whitespace collapsed.
+        defined = {" ".join(label.split()).casefold() for label, _ in defs}
+        for text_part, label in REF_USE_RE.findall(text):
+            label = label or text_part  # collapsed form: [label][]
+            if " ".join(label.split()).casefold() not in defined:
+                broken.append(
+                    f"{md.relative_to(root)}: -> [{label}] (undefined reference)"
+                )
+        for raw in LINK_RE.findall(text) + [target for _, target in defs]:
             target = raw[1:-1] if raw.startswith("<") else raw
             if not target:
                 continue

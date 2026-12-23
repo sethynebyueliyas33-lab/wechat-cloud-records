@@ -117,6 +117,22 @@ class BrokenLinksTest(unittest.TestCase):
         self.assertEqual(len(broken), 1)
         self.assertIn("absolute path", broken[0])
 
+    def test_undefined_reference_flagged(self):
+        # [text][label] with no definition renders as literal brackets
+        # on GitHub; there is no target for the link check to flag.
+        for md in ("[a][missing]\n", "[missing][]\n", "![img][missing]\n"):
+            broken = self.run_repo({"README.md": md})
+            self.assertEqual(len(broken), 1, md)
+            self.assertIn("undefined reference", broken[0])
+        # Labels match case-insensitively with whitespace collapsed,
+        # and a defined collapsed reference passes.
+        md = "[a][My  Ref] [my ref][]\n\n[my ref]: docs/a.md\n"
+        files = {"README.md": md, "docs/a.md": "# a"}
+        self.assertEqual(self.run_repo(files), [])
+        # Footnote references are not reference links.
+        md = "claim[^1]\n\n[^1]: note text\n"
+        self.assertEqual(self.run_repo({"README.md": md}), [])
+
 
 if __name__ == "__main__":
     unittest.main()
