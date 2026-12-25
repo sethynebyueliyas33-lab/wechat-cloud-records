@@ -13,9 +13,9 @@ Exit 0 = all relative links resolve, 1 = broken links listed on stdout.
 """
 from __future__ import annotations
 
-import html
 import re
 import sys
+from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -23,10 +23,18 @@ from urllib.parse import unquote, urlsplit
 # titles may be "double", 'single' or (paren) quoted. Without those,
 # a broken link with a single-quoted title matched nothing and passed,
 # and a valid paren filename was truncated at the first ')'.
-LINK_RE = re.compile(
-    r"!?\[[^\]]*\]\(\s*(<[^>]+>|[^\s()]+(?:\([^\s()]*\)[^\s()]*)*)"
+_TARGET = (
+    r"\(\s*(<[^>]+>|[^\s()]+(?:\([^\s()]*\)[^\s()]*)*)"
     r"(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\s*\)"
 )
+LINK_RE = re.compile(r"!?\[[^\]]*\]" + _TARGET)
+# Link text may itself contain a bracketed span: the badge form
+# [![alt](img.png)](docs/a.md) and prose like [a [b] c](docs/a.md).
+# LINK_RE matches the inner image but never the outer target, so a
+# renamed badge destination passed silently. This second pattern
+# allows one nested [...] inside the text; matches without a nested
+# bracket are already covered by LINK_RE and filtered out below.
+NESTED_LINK_RE = re.compile(r"!?\[(?:[^\[\]]|\[[^\]]*\])+\]" + _TARGET)
 # reference-style link definitions: [label]: target "optional title"
 # Footnote definitions ([^1]: text...) are not links: their first word
 # is prose, so exclude labels starting with '^' or every footnote
@@ -40,24 +48,43 @@ REF_RE = re.compile(r"^\s{0,3}\[(?!\^)([^\]]+)\]:\s*(<[^>]+>|\S+)", re.M)
 REF_USE_RE = re.compile(r"!?\[([^\]]+)\]\[([^\]]*)\]")
 # Raw HTML in Markdown renders on GitHub too: <a href>/<img src> pointing
 # at a renamed file 404s exactly like a Markdown link, but LINK_RE never
-# sees it, so it passed silently. Quoted and unquoted attribute values.
-# <video poster> is fetched the same way, and embed/track/input carry
-# src; all were invisible to the original tag/attribute list.
-HTML_TAG_RE = re.compile(
-    r"<(?:a|img|link|script|source|video|audio|iframe|embed|track|input)\b[^>]*>",
-    re.I,
-)
-HTML_ATTR_RE = re.compile(
-    r"\b(?:href|src|poster)\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))",
-    re.I,
-)
-# <img>/<source> srcset candidates are fetched exactly like src, but
-# the href/src pattern above never sees them: a renamed responsive
-# image 404s in the browser while CI stays green.
-SRCSET_RE = re.compile(
-    r"<(?:img|source)\b[^>]*?\bsrcset\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))",
-    re.I,
-)
+# sees it, so it passed silently. <video poster> is fetched the same
+# way, and embed/track/input carry src. Extraction uses a real HTML
+# parser, not regexes: the regex version flagged data-src (lazy-load
+# placeholder, not fetched) and href= inside a title value, yet missed
+# a real href after a '>' inside a quoted attribute value.
+HTML_TAGS = {
+    "a", "img", "link", "script", "source",
+    "video", "audio", "iframe", "embed", "track", "input",
+}
+
+
+class _HtmlTargets(HTMLParser):
+    """href/src/poster values (entity-decoded by the parser, as the
+    browser sees them) plus <img>/<source> srcset candidates, which
+    are fetched exactly like src."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.targets: list[str] = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag not in HTML_TAGS:
+            return
+        for name, value in attrs:
+            if not value:
+                continue
+            if name in ("href", "src", "poster"):
+                self.targets.append(value)
+            elif name == "srcset" and tag in ("img", "source"):
+                self.targets += srcset_urls(value)
+
+
+def html_targets(text: str) -> list[str]:
+    parser = _HtmlTargets()
+    parser.feed(text)
+    parser.close()
+    return parser.targets
 
 
 def srcset_urls(value: str) -> list[str]:
@@ -120,7 +147,12 @@ def strip_code(text: str) -> str:
             continue
         if fence is None:
             kept.append(INLINE_CODE_RE.sub("", line))
-    return "\n".join(kept)
+    # HTML comments render as nothing on GitHub: a commented-out link
+    # (or heading) is not a link that must resolve. Done after code
+    # stripping so a <!-- inside a code sample stays documentation.
+    # An unterminated comment swallows the rest of the file, as it
+    # does in the browser.
+    return re.sub(r"<!--.*?(?:-->|\Z)", "", "\n".join(kept), flags=re.S)
 
 
 def _slug(heading: str) -> str:
@@ -180,19 +212,18 @@ def broken_links(root: Path) -> list[str]:
                 broken.append(
                     f"{md.relative_to(root)}: -> [{label}] (undefined reference)"
                 )
-        # Scan every attribute of every tag: a single regex match per
-        # tag stops at the first href/src/poster, so <video src="ok"
-        # poster="renamed.jpg"> passed with a broken poster.
-        html_targets = [
-            html.unescape(next((g for g in groups if g), ""))
-            for tag in HTML_TAG_RE.findall(text)
-            for groups in HTML_ATTR_RE.findall(tag)
+        nested = [
+            m.group(1)
+            for m in NESTED_LINK_RE.finditer(text)
+            if m.group(0)[: m.group(0).rfind("](")].count("[") > 1
         ]
-        for groups in SRCSET_RE.findall(text):
-            html_targets += srcset_urls(
-                html.unescape(next((g for g in groups if g), ""))
-            )
-        for raw in LINK_RE.findall(text) + [t for _, t in defs] + html_targets:
+        targets = (
+            LINK_RE.findall(text)
+            + nested
+            + [t for _, t in defs]
+            + html_targets(text)
+        )
+        for raw in targets:
             target = raw[1:-1] if raw.startswith("<") else raw
             if not target:
                 continue

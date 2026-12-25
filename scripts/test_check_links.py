@@ -190,6 +190,42 @@ class BrokenLinksTest(unittest.TestCase):
         files = {"README.md": md, "v/ok.mp4": "x", "img/ok.jpg": "x"}
         self.assertEqual(self.run_repo(files), [])
 
+    def test_nested_badge_outer_target_checked(self):
+        # [![alt](img)](docs/a.md): the inner image matched LINK_RE
+        # but the outer destination never did, so a renamed badge
+        # target passed silently. Nested-bracket prose text likewise.
+        md = "[![alt](img/ok.png)](docs/gone.md) [a [b] c](docs/gone2.md)\n"
+        broken = self.run_repo({"README.md": md, "img/ok.png": "x"})
+        self.assertEqual(len(broken), 2)
+        md = "[![alt](img/ok.png)](docs/a.md)\n"
+        files = {"README.md": md, "img/ok.png": "x", "docs/a.md": "# a"}
+        self.assertEqual(self.run_repo(files), [])
+
+    def test_html_comment_links_ignored(self):
+        # Commented-out markup renders as nothing on GitHub; it was
+        # flagged as broken, and a commented heading created an
+        # anchor that does not exist when rendered.
+        md = "<!-- [x](gone.md) <a href=\"gone2.md\"> -->\n\n# Top\n\n[a](#top)\n"
+        self.assertEqual(self.run_repo({"README.md": md}), [])
+        md = "<!--\n## Hidden\n-->\n\n[a](#hidden)\n"
+        self.assertEqual(len(self.run_repo({"README.md": md})), 1)
+
+    def test_html_attributes_parsed_not_regexed(self):
+        # data-src is a lazy-load placeholder the browser does not
+        # fetch, and href= inside a title value is not an attribute;
+        # both false-flagged under regex extraction. A '>' inside a
+        # quoted value hid the real href after it.
+        md = (
+            '<img data-src="img/gone.png" src="img/ok.png"> '
+            '<a title="href=gone.md" href="docs/a.md">x</a>\n'
+        )
+        files = {"README.md": md, "img/ok.png": "x", "docs/a.md": "# a"}
+        self.assertEqual(self.run_repo(files), [])
+        md = '<a title="a>b" href="gone.md">x</a>\n'
+        broken = self.run_repo({"README.md": md})
+        self.assertEqual(len(broken), 1)
+        self.assertIn("gone.md", broken[0])
+
 
 if __name__ == "__main__":
     unittest.main()
