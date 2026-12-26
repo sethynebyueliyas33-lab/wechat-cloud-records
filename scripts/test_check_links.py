@@ -227,5 +227,22 @@ class BrokenLinksTest(unittest.TestCase):
         self.assertIn("gone.md", broken[0])
 
 
+    def test_heading_slug_uses_rendered_text(self):
+        # GitHub slugs the rendered heading: inline HTML tags and
+        # entities vanish/decode. The raw-text slug invented anchors
+        # like 使用-codecheck_linkscode-amp-ci, so a link to the real
+        # GitHub anchor false-flagged as broken.
+        md = (
+            "## 使用 <code>check_links</code> &amp; CI\n\n"
+            "[a](#使用-check_links--ci)\n"
+            "## A &amp; B\n\n[b](#a--b)\n"
+            "## 上<br>下\n\n[c](#上-下)\n"
+        )
+        self.assertEqual(self.run_repo({"README.md": md}), [])
+        # The invented raw-text anchor does not exist on GitHub.
+        md = "## A &amp; B\n\n[b](#a-amp-b)\n"
+        self.assertEqual(len(self.run_repo({"README.md": md})), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

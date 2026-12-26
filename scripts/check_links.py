@@ -13,6 +13,7 @@ Exit 0 = all relative links resolve, 1 = broken links listed on stdout.
 """
 from __future__ import annotations
 
+import html
 import re
 import sys
 from html.parser import HTMLParser
@@ -156,9 +157,21 @@ def strip_code(text: str) -> str:
 
 
 def _slug(heading: str) -> str:
-    # GitHub anchor slug: link syntax collapses to its text, then
+    # GitHub anchor slug: slug the rendered heading text, then
     # lowercase, drop punctuation (CJK kept), spaces to '-'.
+    # Link syntax collapses to its text (inline and reference form).
     heading = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", heading)
+    heading = re.sub(r"\[([^\]]*)\]\[[^\]]*\]", r"\1", heading)
+    # Inline HTML renders as its text only: "使用 <code>x</code> 检查"
+    # anchors as 使用-x-检查, not 使用-codexcode-检查. <br> is a
+    # rendered break, i.e. a space. Autolinks (<https://...>) are
+    # text, not tags, so a scheme after '<' is not stripped.
+    heading = re.sub(r"<br\s*/?>", " ", heading, flags=re.I)
+    heading = re.sub(r"</?[a-zA-Z](?![a-zA-Z0-9+.-]*:)[^>]*>", "", heading)
+    # Entities render decoded: "A &amp; B" anchors as a--b (the '&'
+    # drops, both surrounding spaces hyphenate), not a-amp-b. Done
+    # after tag stripping so &lt;code&gt; stays literal text.
+    heading = html.unescape(heading)
     return re.sub(r"[^\w\- ]", "", heading.strip().lower()).replace(" ", "-")
 
 
