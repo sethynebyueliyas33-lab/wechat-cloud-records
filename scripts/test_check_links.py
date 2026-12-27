@@ -244,5 +244,16 @@ class BrokenLinksTest(unittest.TestCase):
         self.assertEqual(len(self.run_repo({"README.md": md})), 1)
 
 
+    def test_indented_atx_heading_anchor(self):
+        # CommonMark allows up to three leading spaces before an ATX
+        # heading; GitHub anchors it like a flush-left heading, so a
+        # link to it must not false-flag. Four spaces is an indented
+        # code block instead: no heading, no anchor.
+        md = "  ## Indented Title\n\n[a](#indented-title)\n"
+        self.assertEqual(self.run_repo({"README.md": md}), [])
+        md = "    ## Code Block\n\n[a](#code-block)\n"
+        self.assertEqual(len(self.run_repo({"README.md": md})), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

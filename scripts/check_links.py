@@ -192,7 +192,9 @@ def anchors_for(md: Path, cache: dict[Path, set[str]]) -> set[str]:
 
         lines = text.splitlines()
         for i, line in enumerate(lines):
-            m = re.match(r"#{1,6}\s+(.*)$", line)
+            # Up to three leading spaces still make an ATX heading
+            # (four would be an indented code block, no anchor).
+            m = re.match(r" {0,3}#{1,6}\s+(.*)$", line)
             if m:
                 add(m.group(1))
             elif (
