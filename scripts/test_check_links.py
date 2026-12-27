@@ -254,6 +254,20 @@ class BrokenLinksTest(unittest.TestCase):
         md = "    ## Code Block\n\n[a](#code-block)\n"
         self.assertEqual(len(self.run_repo({"README.md": md})), 1)
 
+    def test_duplicate_heading_anchor_collision(self):
+        # GitHub slugger de-duplicates against every anchor already
+        # issued, not just repeats of the same base: headings
+        # A / A / A-1 anchor as a / a-1 / a-1-1, and A / A-1 / A
+        # anchors as a / a-1 / a-2. Counting per base only issued
+        # a-1 twice and false-flagged the real third anchor.
+        md = "## A\n\n## A\n\n## A-1\n\n[a](#a) [b](#a-1) [c](#a-1-1)\n"
+        self.assertEqual(self.run_repo({"README.md": md}), [])
+        md = "## A\n\n## A-1\n\n## A\n\n[a](#a) [b](#a-1) [c](#a-2)\n"
+        self.assertEqual(self.run_repo({"README.md": md}), [])
+        # A fourth repeat that GitHub never issued still flags.
+        md = "## A\n\n## A\n\n[a](#a-2)\n"
+        self.assertEqual(len(self.run_repo({"README.md": md})), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -186,9 +186,16 @@ def anchors_for(md: Path, cache: dict[Path, set[str]]) -> set[str]:
             # heading text GitHub slugs.
             heading = re.sub(r"\s+#+\s*$", "", heading)
             base = _slug(heading)
-            n = seen.get(base, 0)
-            seen[base] = n + 1
-            out.add(base if n == 0 else f"{base}-{n}")
+            # github-slugger de-duplicates against every anchor
+            # already issued: A / A / A-1 -> a / a-1 / a-1-1 and
+            # A / A-1 / A -> a / a-1 / a-2. Counting repeats of the
+            # same base only issued a-1 twice in both shapes.
+            slug = base
+            while slug in seen:
+                seen[base] += 1
+                slug = f"{base}-{seen[base]}"
+            seen[slug] = 0
+            out.add(slug)
 
         lines = text.splitlines()
         for i, line in enumerate(lines):
