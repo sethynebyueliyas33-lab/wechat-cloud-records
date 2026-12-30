@@ -54,9 +54,19 @@ REF_USE_RE = re.compile(r"!?\[([^\]]+)\]\[([^\]]*)\]")
 # parser, not regexes: the regex version flagged data-src (lazy-load
 # placeholder, not fetched) and href= inside a title value, yet missed
 # a real href after a '>' inside a quoted attribute value.
-HTML_TAGS = {
-    "a", "img", "link", "script", "source",
-    "video", "audio", "iframe", "embed", "track", "input",
+# Tag -> URL-bearing attributes fetched or navigated to on GitHub.
+# Scoped per tag: form/button/input submit targets, object data and
+# quote cite attributes 404 exactly like href, but an action= on an
+# unrelated tag is inert markup, not a link.
+HTML_TAG_ATTRS = {
+    "a": ("href",), "link": ("href",),
+    "img": ("src",), "script": ("src",), "source": ("src",),
+    "audio": ("src",), "iframe": ("src",), "embed": ("src",),
+    "track": ("src",), "video": ("src", "poster"),
+    "input": ("src", "formaction"), "button": ("formaction",),
+    "form": ("action",), "object": ("data",),
+    "blockquote": ("cite",), "q": ("cite",),
+    "del": ("cite",), "ins": ("cite",),
 }
 
 
@@ -70,12 +80,13 @@ class _HtmlTargets(HTMLParser):
         self.targets: list[str] = []
 
     def handle_starttag(self, tag, attrs):
-        if tag not in HTML_TAGS:
+        wanted = HTML_TAG_ATTRS.get(tag)
+        if wanted is None and tag not in ("img", "source"):
             return
         for name, value in attrs:
             if not value:
                 continue
-            if name in ("href", "src", "poster"):
+            if wanted and name in wanted:
                 self.targets.append(value)
             elif name == "srcset" and tag in ("img", "source"):
                 self.targets += srcset_urls(value)

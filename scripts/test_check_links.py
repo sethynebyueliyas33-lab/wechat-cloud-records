@@ -269,5 +269,25 @@ class BrokenLinksTest(unittest.TestCase):
         self.assertEqual(len(self.run_repo({"README.md": md})), 1)
 
 
+    def test_html_submit_and_cite_targets_checked(self):
+        # form action, button/input formaction, object data and
+        # blockquote cite navigate/fetch like href; pointing them at
+        # a renamed file passed silently before. Attributes are
+        # tag-scoped: action= on an unrelated tag stays inert.
+        md = (
+            '<form action="gone.md"></form>\n'
+            '<button formaction="gone2.md">x</button>\n'
+            '<object data="gone3.md"></object>\n'
+            '<blockquote cite="gone4.md">q</blockquote>\n'
+        )
+        self.assertEqual(len(self.run_repo({"README.md": md})), 4)
+        md = (
+            '<form action="docs/a.md"></form>\n'
+            '<div action="gone.md" cite="gone2.md"></div>\n'
+        )
+        files = {"README.md": md, "docs/a.md": "# a"}
+        self.assertEqual(self.run_repo(files), [])
+
+
 if __name__ == "__main__":
     unittest.main()
